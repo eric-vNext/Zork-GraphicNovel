@@ -183,8 +183,9 @@ function HelpModal({ onClose }: { onClose: () => void }) {
           answer chips appear above the input.
         </p>
         <p>
-          Stuck? Type <code>hint</code>. Each time you ask you get a plainer hint about the same
-          puzzle, ending with the solution; <code>different hint</code> moves on to another one.
+          Stuck? Type <code>hint</code> in any room to find out what to do next, or which way to go.
+          Ask again for a plainer hint, ending with the exact commands; <code>different hint</code>{' '}
+          suggests something else.
           Hints cost no moves and no points.
         </p>
         <p style={{ fontStyle: 'italic' }}>

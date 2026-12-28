@@ -3,7 +3,8 @@
 // real room graph rather than a hand-copied route.
 import { describe, it, expect } from 'vitest';
 import { Game } from '../src/engine/engine';
-import { openTopics } from '../src/engine/hints';
+import { openSteps } from '../src/engine/hints';
+import { checkHints } from './hintWalk';
 import { DATA, inventory, fset$, inPlayer } from '../src/engine/world';
 
 const DIR_CMD: Record<string, string> = {
@@ -14,7 +15,7 @@ const DIR_CMD: Record<string, string> = {
 function go(g: Game, cmds: string[]): string {
   let t = '';
   for (const c of cmds) {
-    expect(openTopics(g.s).length, `HINT has something to say in ${g.s.here}`).toBeGreaterThan(0);
+    checkHints(g);
     const evs = g.execute(c);
     t += evs.filter((e) => e.type === 'text').map((e: any) => e.text).join('\n') + '\n';
     if (g.s.dead || t.includes('You have died')) {
@@ -278,6 +279,6 @@ describe('Full 350-point playthrough', () => {
     expect(g.s.won, 'victory!').toBe(true);
     expect(g.s.counters.score, 'a perfect game').toBe(350);
     // Every puzzle solved on the way has retired its hints.
-    expect(openTopics(g.s).map((t) => t.id)).toEqual([]);
+    expect(openSteps(g.s).map((t) => t.id)).toEqual([]);
   }, 240000);
 });

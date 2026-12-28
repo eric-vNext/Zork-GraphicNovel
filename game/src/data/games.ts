@@ -19,7 +19,7 @@ import { ZORK1_PRESENTATION } from './zork1/presentation';
 import { ZORK2_PRESENTATION } from './zork2/presentation';
 import { ZORK1_HINTS } from './zork1/hints';
 import { ZORK2_HINTS } from './zork2/hints';
-import type { HintTopic } from '../engine/hints';
+import type { HintBook } from '../engine/hints';
 import { ZORK2_DAEMONS } from '../engine/zork2/daemons';
 import { ZORK2_SPECIALS, balloonBurn } from '../engine/zork2/specials';
 
@@ -73,8 +73,8 @@ export interface GameDef {
   /** V-VERSION's banner (gverbs.zil:99) and the release/serial line. */
   version: string;
   presentation: PresentationDef;
-  /** The HINT command's book, in rough playing order. */
-  hints?: HintTopic[];
+  /** What the HINT command knows about this game. */
+  hints?: HintBook;
   /**
    * Handlers for the few shared-library branches whose Zork II / III arms call
    * a routine defined in that game's own actions file. `verbs.ts` looks them up

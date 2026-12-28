@@ -1,359 +1,598 @@
-// Zork I's hint book. Order matters: when nothing in the current room needs a
-// hint, the first open topic wins, so this runs roughly in playing order.
-// tests/hints.test.ts checks it against the full 350-point playthrough.
-import { seen, taken, type HintTopic } from '../../engine/hints';
-import { fset$ } from '../../engine/world';
+// Zork I's hint plan. Topics are in the order a sensible first playthrough
+// tackles them: HINT sends the player to the first one that can be reached.
+// tests/hints.test.ts checks every room and walks the directions it gives.
+import { seen, taken, type HintBook, type HintTopic } from '../../engine/hints';
+import { DATA, fset$, inPlayer, inventory, roomOf } from '../../engine/world';
+import type { WorldState } from '../../engine/types';
 
-const MAZE = [
-  ...Array.from({ length: 15 }, (_, i) => `MAZE-${i + 1}`),
-  'DEAD-END-1', 'DEAD-END-2', 'DEAD-END-3', 'DEAD-END-4',
-];
+const FOREST = ['PATH', 'FOREST-1', 'FOREST-2', 'FOREST-3', 'CLEARING', 'GRATING-CLEARING', 'UP-A-TREE', 'MOUNTAINS'];
+/** Rooms with no way out except past the bat. */
+const IN_MINE = ['BAT-ROOM', 'SHAFT-ROOM', 'SMELLY-ROOM', 'GAS-ROOM', 'MINE-1', 'MINE-2', 'MINE-3', 'MINE-4',
+  'LADDER-TOP', 'LADDER-BOTTOM', 'DEAD-END-5', 'TIMBER-ROOM', 'LOWER-SHAFT', 'MACHINE-ROOM'];
+const BELOW_SHAFT = ['LOWER-SHAFT', 'MACHINE-ROOM'];
+const flag = (s: WorldState, f: string) => !!s.gflags[f];
+const inBasketOrBelow = (s: WorldState, o: string) =>
+  s.locs[o] === 'RAISED-BASKET' || BELOW_SHAFT.includes(roomOf(s, o) ?? '');
+const damOpened = (s: WorldState) => flag(s, 'LOW-TIDE') || !!s.daemons['I-REMPTY']?.enabled;
+const cased = (s: WorldState, o: string) => !!s.scoredCase[o];
+const eggOpen = (s: WorldState) => fset$(s, 'EGG', 'OPENBIT');
+const diamondMade = (s: WorldState) => !!s.locs['DIAMOND'] || taken(s, 'DIAMOND');
 
-export const ZORK1_HINTS: HintTopic[] = [
+const TOPICS: HintTopic[] = [
   {
-    id: 'house', title: 'Getting into the house',
-    rooms: ['WEST-OF-HOUSE', 'NORTH-OF-HOUSE', 'SOUTH-OF-HOUSE', 'EAST-OF-HOUSE'],
-    ready: () => true,
+    id: 'house', title: 'Getting into the house', area: 'house',
+    lead: 'You want to get inside the white house. The front door is boarded up, so look around the back.',
+    rooms: ['EAST-OF-HOUSE'],
     done: (s) => seen(s, 'KITCHEN'),
     hints: [
-      'The front door is boarded up for good. But houses have more than one side.',
-      'Walk all the way around to the back and look closely at what is there.',
-      'From West of House go NORTH, then EAST to get behind it. OPEN WINDOW, then go WEST.',
+      'Look closely at what is on this side of it.',
+      'One window is slightly ajar.',
+      'OPEN WINDOW, then go WEST.',
     ],
   },
   {
-    id: 'lamp', title: 'Equipping yourself',
-    rooms: ['KITCHEN', 'LIVING-ROOM', 'ATTIC'],
+    id: 'lamp', title: 'Finding a light', area: 'house',
+    lead: 'Most of this world is dark, and the dark is deadly. You need a light before you explore.',
+    rooms: ['LIVING-ROOM'],
     done: (s) => s.locs['LAMP'] !== 'LIVING-ROOM' || seen(s, 'CELLAR'),
     hints: [
-      'A great deal of this world is dark, and the dark is dangerous.',
-      'The previous owner left useful things in the room west of the kitchen.',
-      'In the Living Room, TAKE LAMP and TAKE SWORD. TURN ON LAMP before entering anywhere dark, and TURN OFF LAMP in daylight: the battery runs down.',
+      'The previous owner left useful things in this room.',
+      'You want the brass lantern, and the sword as well.',
+      'TAKE LAMP and TAKE SWORD. TURN ON LAMP before entering anywhere dark, and TURN OFF LAMP in daylight: the battery runs down.',
     ],
   },
   {
-    id: 'trapdoor', title: 'The way underground',
+    id: 'trapdoor', title: 'The way underground', area: 'house',
+    lead: 'The treasures are underground, and there is a way down hidden in the Living Room.',
     rooms: ['LIVING-ROOM'],
     done: (s) => seen(s, 'CELLAR'),
     hints: [
-      'There is more to the Living Room than its owner wanted visitors to notice.',
+      'There is more to the floor than its owner wanted visitors to notice.',
       'What might a large, heavy rug be covering?',
-      'MOVE RUG, OPEN TRAP DOOR, make sure the lamp is on, then go DOWN.',
+      'MOVE RUG, OPEN TRAP DOOR, TURN ON LAMP, then go DOWN. Take the sword.',
     ],
   },
   {
-    id: 'troll', title: 'The troll',
+    id: 'troll', title: 'The troll', area: 'cellar',
+    lead: 'North of the Cellar a troll blocks the way to the rest of the dungeon. You have to get past him.',
     rooms: ['TROLL-ROOM'],
-    done: (s) => !!s.gflags['TROLL-DEAD'],
+    bring: () => ['SWORD'],
+    needs: (s) => seen(s, 'CELLAR'),
+    done: (s) => flag(s, 'TROLL-DEAD'),
     hints: [
-      'He is not interested in conversation, and he is not going to move.',
-      'You will have to fight him. A proper weapon helps, and so does persistence.',
-      'SAVE first. Then ATTACK TROLL WITH SWORD, and repeat until he falls. If you are badly wounded, retreat SOUTH and rest.',
+      'He will not listen to reason, so you will have to fight.',
+      'A proper weapon helps, and so does persistence. SAVE first.',
+      'ATTACK TROLL WITH SWORD, and repeat until he falls. If you are badly wounded, retreat SOUTH and rest.',
     ],
   },
   {
-    id: 'cellar-exit', title: 'Getting back to the surface',
-    rooms: ['CELLAR', 'EAST-OF-CHASM', 'GALLERY', 'STUDIO'],
-    done: (s) => !!s.gflags['THIEF-DEAD'] || !!s.gflags['MAGIC-FLAG'] || !!s.scoredCase['PAINTING'],
+    id: 'painting', title: 'The gallery', area: 'cellar',
+    lead: 'There is an art gallery southeast of the Cellar, with one painting left in it.',
+    rooms: ['GALLERY'],
+    needs: (s) => seen(s, 'CELLAR'),
+    done: (s) => taken(s, 'PAINTING'),
     hints: [
-      'Somebody barred the trap door behind you. There are other ways up, though one of them is a squeeze.',
-      'Explore south of the Cellar, past the chasm. There is a painting worth having, and a room where smoke once found its way out.',
-      'From the Cellar go SOUTH, EAST, TAKE PAINTING, then NORTH to the Studio. Go UP the chimney carrying at most two things: the lamp and the painting.',
+      'It is a treasure.',
+      'TAKE PAINTING. The chimney in the Studio, to the north, leads back up to the kitchen if you carry no more than two things.',
     ],
   },
   {
-    id: 'case', title: 'What to do with treasure',
+    id: 'case', title: 'Putting treasure away', area: 'house',
+    lead: 'Treasures score again when you display them, and the thief cannot reach them there.',
     rooms: ['LIVING-ROOM'],
-    ready: (s) => Object.keys(s.scoredTakes).length > 0,
-    done: (s) => Object.keys(s.scoredCase).length > 0,
+    localOnly: true,
+    ready: (s) => cargo(s).length > 0,
+    done: (s) => cargo(s).length === 0,
     hints: [
-      'Finding a treasure earns you something. Displaying it earns you more.',
-      'There is a piece of furniture in the Living Room made for exactly this.',
-      'In the Living Room, OPEN CASE, then PUT each treasure IN CASE. Things in the case are also safe from thieves.',
+      'There is a piece of furniture in this room made for exactly this.',
+      'OPEN CASE, then PUT each treasure IN CASE.',
     ],
   },
   {
-    id: 'tree', title: 'Something in the forest',
-    rooms: ['PATH', 'FOREST-1', 'FOREST-2', 'FOREST-3'],
+    id: 'tree', title: 'The bird\'s nest', area: 'forest',
+    lead: 'Not every treasure is underground. One tree on the path north of the house can be climbed.',
+    rooms: ['PATH', 'UP-A-TREE'],
     done: (s) => taken(s, 'EGG'),
     hints: [
-      'Not every treasure is underground.',
-      'On the path north of the house, one tree has branches low enough to be useful.',
-      'On the Forest Path directly north of the house, CLIMB TREE, then TAKE EGG.',
+      'Look for something in its branches.',
+      'CLIMB TREE, then TAKE EGG. Do not try to force the egg open: someone else can do it for you later.',
     ],
   },
   {
-    id: 'maze', title: 'The maze',
-    rooms: MAZE,
-    done: (s) => seen(s, 'CYCLOPS-ROOM'),
+    id: 'coins', title: 'The maze', area: 'maze',
+    lead: 'West of the Troll Room is a maze. An unlucky adventurer died in it, with his valuables on him.',
+    rooms: ['MAZE-5'],
+    needs: (s) => flag(s, 'TROLL-DEAD'),
+    done: (s) => taken(s, 'BAG-OF-COINS'),
     hints: [
-      'All the rooms look alike. Making them look different is up to you.',
-      'Drop a different object in each room to tell them apart, and draw a map. Going back the way you came often does not work.',
-      'From the Troll Room: WEST, SOUTH, EAST, UP brings you to an unlucky adventurer. Take the coins and the key, but leave the bones alone.',
-      'From the skeleton: SOUTHWEST, EAST, SOUTH, SOUTHEAST leads out of the maze to someone large and hungry.',
+      'He no longer needs his belongings, but he would like his bones left in peace.',
+      'TAKE COINS and TAKE KEY. Do not touch the skeleton, or you will lose your treasures.',
     ],
   },
   {
-    id: 'cyclops', title: 'The cyclops',
+    id: 'cyclops', title: 'The cyclops', area: 'maze',
+    lead: 'On the far side of the maze a cyclops guards a staircase. Getting rid of him also opens a shortcut home.',
     rooms: ['CYCLOPS-ROOM'],
-    done: (s) => !!s.gflags['MAGIC-FLAG'] || !!s.gflags['CYCLOPS-FLAG'],
+    needs: (s) => flag(s, 'TROLL-DEAD'),
+    done: (s) => flag(s, 'MAGIC-FLAG') || flag(s, 'CYCLOPS-FLAG'),
     hints: [
-      'You will not win this one by force. He is hungry, though, and he has a family history.',
-      'There is spicy food and something to drink in the kitchen. Or recall which Greek hero famously got the better of a cyclops.',
-      'Say ODYSSEUS (or ULYSSES). He will flee, opening a shortcut east to the Living Room. Feeding him also works: GIVE LUNCH TO CYCLOPS, then OPEN BOTTLE and GIVE BOTTLE TO CYCLOPS.',
+      'You will not win by force. He is hungry, though, and he has a family history.',
+      'Recall which Greek hero famously got the better of a cyclops, and say his name.',
+      'Type ODYSSEUS. He will flee through the east wall, opening a passage to the Living Room.',
     ],
   },
   {
-    id: 'thief', title: 'The thief',
+    id: 'thief', title: 'The thief', area: 'maze',
+    lead: 'Up the stairs from the Cyclops Room is the thief\'s hideaway. Until he is dealt with he will keep stealing from you, and only he can open the jewelled egg.',
     rooms: ['TREASURE-ROOM'],
-    ready: (s) => seen(s, 'TREASURE-ROOM') || !!s.gflags['THIEF-HERE'] || !!s.gflags['CYCLOPS-FLAG'],
-    done: (s) => !!s.gflags['THIEF-DEAD'],
+    bring: (s) => (eggOpen(s) ? ['KNIFE'] : ['KNIFE', 'EGG']),
+    needs: (s) => flag(s, 'CYCLOPS-FLAG'),
+    done: (s) => flag(s, 'THIEF-DEAD'),
     hints: [
-      'Whatever he steals is not lost. He keeps it all in one place.',
-      'His hideaway is up the stairs the cyclops was guarding. You fight better the higher your score, so there is no shame in coming back later.',
-      'SAVE first. Carry the nasty knife from the Attic, go UP from the Cyclops Room, and ATTACK THIEF WITH KNIFE until he falls. Giving him a treasure first will distract him. Then collect the chalice and everything he stole.',
+      'He is good with a blade, but he can be distracted by something valuable. SAVE before you start.',
+      'The nasty knife from the Attic works best against him. You fight better the higher your score, so you can always come back later.',
+      'GIVE EGG TO THIEF, then ATTACK THIEF WITH KNIFE until he falls. The egg will be here afterwards, open.',
     ],
   },
   {
-    id: 'egg', title: 'Opening the egg',
-    rooms: ['UP-A-TREE'],
-    ready: (s) => taken(s, 'EGG'),
-    done: (s) => fset$(s, 'EGG', 'OPENBIT') || s.locs['EGG'] === null,
+    id: 'lair', title: 'The thief\'s hoard', area: 'maze',
+    lead: 'With the thief gone, everything he kept in his Treasure Room is yours.',
+    rooms: ['TREASURE-ROOM'],
+    needs: (s) => flag(s, 'THIEF-DEAD'),
+    ready: (s) => flag(s, 'THIEF-DEAD'),
+    done: (s) => taken(s, 'CHALICE') && roomOf(s, 'EGG') !== 'TREASURE-ROOM',
     hints: [
-      'It is delicate, and you are not. Forcing it will ruin what is inside.',
-      'Somebody underground has the nimble fingers this needs, and he loves valuable things.',
-      'Let the thief have it: GIVE EGG TO THIEF, or simply let him steal it. When you defeat him in his Treasure Room, the egg will be there, open.',
+      'Look at everything on the floor, including anything of yours.',
+      'TAKE CHALICE and TAKE EGG, along with anything else he stole from you.',
     ],
   },
   {
-    id: 'canary', title: 'The clockwork canary',
-    rooms: ['PATH', 'FOREST-1', 'FOREST-2', 'FOREST-3', 'CLEARING', 'GRATING-CLEARING', 'UP-A-TREE'],
-    ready: (s) => taken(s, 'CANARY'),
-    done: (s) => !!s.gflags['SING-SONG'],
+    id: 'canary', title: 'The clockwork canary', area: 'forest',
+    lead: 'The egg holds a clockwork canary. Take it out into the forest and see what it does.',
+    rooms: FOREST,
+    bring: () => ['CANARY'],
+    needs: eggOpen,
+    ready: eggOpen,
+    done: (s) => flag(s, 'SING-SONG') || (s.locs['BROKEN-CANARY'] !== 'BROKEN-EGG'),
     hints: [
-      'It is clockwork, and clockwork is meant to be set going.',
-      'It sings. Perhaps it would like an audience of its own kind.',
-      'Carry the canary out into the forest and WIND CANARY. Then TAKE BAUBLE.',
+      'It is clockwork, and it sings. It may find an audience here.',
+      'WIND CANARY, then TAKE BAUBLE.',
     ],
   },
   {
-    id: 'grating', title: 'The grating',
-    rooms: ['GRATING-CLEARING', 'GRATING-ROOM'],
-    done: (s) => !!s.gflags['GRUNLOCK'],
-    hints: [
-      'That pile of leaves in the clearing is hiding something, but you cannot open it from above.',
-      'It unlocks from below, from a room at the edge of the maze. The key is with an adventurer who no longer needs it.',
-      'From the skeleton in the maze: SOUTHWEST, UP, EAST, UP, NORTHEAST. Then UNLOCK GRATE WITH KEY, OPEN GRATE, and go UP.',
-    ],
+    id: 'bauble', title: 'Something in the grass', area: 'forest',
+    lead: 'The songbird dropped something for you.',
+    rooms: FOREST,
+    localOnly: true,
+    ready: (s) => s.locs['BAUBLE'] === s.here,
+    done: (s) => taken(s, 'BAUBLE'),
+    hints: ['Look at the ground.', 'TAKE BAUBLE.'],
   },
   {
-    id: 'loud', title: 'The Loud Room',
+    id: 'loud', title: 'The Loud Room', area: 'dam',
+    lead: 'There is a platinum bar in the Loud Room, east of the Round Room, but the noise makes it impossible to do anything there.',
     rooms: ['LOUD-ROOM'],
+    needs: (s) => flag(s, 'TROLL-DEAD'),
     done: (s) => taken(s, 'BAR'),
     hints: [
-      'The room will not let you do anything until its acoustics are dealt with. Listen to what it does to your words.',
+      'Listen to what the room does to your words.',
       'There is a word for a sound that comes back to you. Try saying it.',
       'Type ECHO. Then TAKE BAR.',
     ],
   },
   {
-    id: 'flood', title: 'The rising water',
+    id: 'flood', title: 'The rising water', area: 'dam',
+    lead: 'That was the wrong button, and the room is filling up. You can plug the leak, or just leave.',
     rooms: ['MAINTENANCE-ROOM'],
+    localOnly: true,
     ready: (s) => !!s.daemons['I-MAINT-ROOM']?.enabled,
     done: (s) => !s.daemons['I-MAINT-ROOM']?.enabled,
     hints: [
-      'That was the wrong button. You have a few turns before the room fills, and you can always just leave.',
-      'The leak could be plugged with something sticky. Look at what is lying around in this room.',
+      'Something sticky would do it. Look at what is lying around in this room.',
       'OPEN TUBE, TAKE MATERIAL, PUT MATERIAL IN LEAK.',
     ],
   },
   {
-    id: 'dam', title: 'The dam and the reservoir',
-    rooms: ['DAM-ROOM', 'DAM-LOBBY', 'MAINTENANCE-ROOM', 'RESERVOIR-SOUTH', 'RESERVOIR-NORTH'],
-    done: (s) => !!s.gflags['LOW-TIDE'],
+    id: 'dam-power', title: 'Powering the dam', area: 'dam',
+    lead: 'Opening the dam would drain the reservoir and uncover what is in it. First its controls need power, from the Maintenance Room north of the lobby.',
+    rooms: ['MAINTENANCE-ROOM'],
+    needs: (s) => flag(s, 'TROLL-DEAD'),
+    done: (s) => flag(s, 'GATE-FLAG') || damOpened(s) || flag(s, 'MAINT-FLOODED'),
     hints: [
-      'All that water is covering something. The dam has controls, but they need power as well as muscle.',
-      'North of the lobby is a room with tools and four coloured buttons. One arms the control panel on the dam. The blue one is a mistake.',
-      'In the Maintenance Room, PUSH YELLOW BUTTON and TAKE WRENCH. On the dam, TURN BOLT WITH WRENCH, then wait about eight turns for the reservoir to drain.',
+      'One of these buttons arms the control panel. The blue one is a mistake.',
+      'PUSH YELLOW BUTTON. TAKE WRENCH and TAKE SCREWDRIVER too: you will need both.',
     ],
   },
   {
-    id: 'trunk', title: 'The drained reservoir',
-    rooms: ['RESERVOIR', 'RESERVOIR-SOUTH', 'RESERVOIR-NORTH'],
-    ready: (s) => !!s.gflags['LOW-TIDE'],
+    id: 'dam', title: 'Opening the dam', area: 'dam',
+    lead: 'The dam has a large metal bolt that opens its gates and drains the reservoir.',
+    rooms: ['DAM-ROOM'],
+    bring: () => ['WRENCH'],
+    needs: (s) => flag(s, 'GATE-FLAG'),
+    done: damOpened,
+    hints: [
+      'It takes the right tool, and the green bubble must be glowing. If it is not, the panel has no power: push the yellow button in the Maintenance Room.',
+      'TURN BOLT WITH WRENCH. The reservoir takes about eight turns to drain.',
+    ],
+  },
+  {
+    id: 'trunk', title: 'The drained reservoir', area: 'dam',
+    lead: 'With the gates open you can walk out onto the bed of the reservoir.',
+    rooms: ['RESERVOIR'],
+    needs: (s) => flag(s, 'LOW-TIDE'),
     done: (s) => taken(s, 'TRUNK'),
-    hints: [
-      'Low water uncovers things.',
-      'Take a walk across the mud where the reservoir used to be.',
-      'From Reservoir South go NORTH and TAKE TRUNK. Keep going NORTH for a useful hand pump.',
-    ],
+    hints: ['Low water uncovers things.', 'TAKE TRUNK.'],
   },
   {
-    id: 'trident', title: 'Beyond the reservoir',
-    rooms: ['RESERVOIR-NORTH', 'ATLANTIS-ROOM', 'SMALL-CAVE'],
+    id: 'tide', title: 'Waiting for the water', area: 'dam',
+    lead: 'The gates are open and the reservoir is draining.',
+    rooms: ['DAM-ROOM', 'RESERVOIR-SOUTH'],
+    localOnly: true,
+    ready: (s) => damOpened(s) && !flag(s, 'LOW-TIDE'),
+    done: (s) => flag(s, 'LOW-TIDE'),
+    hints: ['Give it a few turns.', 'WAIT until the water has gone, then walk NORTH from Reservoir South.'],
+  },
+  {
+    id: 'trident', title: 'Beyond the reservoir', area: 'dam',
+    lead: 'North of the reservoir is a drowned city where a sea god left something behind.',
+    rooms: ['ATLANTIS-ROOM'],
+    needs: (s) => flag(s, 'TROLL-DEAD') && (flag(s, 'LOW-TIDE') || taken(s, 'TRUNK')),
     done: (s) => taken(s, 'TRIDENT'),
+    hints: ['It is his favourite weapon.', 'TAKE TRIDENT.'],
+  },
+  {
+    id: 'dome', title: 'The dome', area: 'temple',
+    lead: 'Southeast of the Round Room is a dome with a temple beneath it. There is a railing, but no way down without help.',
+    rooms: ['DOME-ROOM'],
+    bring: () => ['MATCH', 'ROPE'],
+    needs: (s) => flag(s, 'TROLL-DEAD'),
+    done: (s) => flag(s, 'DOME-FLAG'),
     hints: [
-      'A sea god once left something behind around here.',
-      'Look for a drowned city, north of the reservoir.',
-      'From Reservoir North go NORTH to the Atlantis Room and TAKE TRIDENT.',
+      'You need something to climb down, and somewhere to fasten it.',
+      'TIE ROPE TO RAILING, then go DOWN. You cannot climb back up, but there are other ways out. Bring the matches from the Dam Lobby.',
     ],
   },
   {
-    id: 'mirror', title: 'The mirror',
+    id: 'torch', title: 'The torch', area: 'temple',
+    lead: 'At the bottom of the rope is a torch that never burns out. It is a treasure as well as a light.',
+    rooms: ['TORCH-ROOM'],
+    needs: (s) => flag(s, 'DOME-FLAG'),
+    done: (s) => taken(s, 'TORCH'),
+    hints: [
+      'It can save your lamp battery.',
+      'TAKE TORCH, then TURN OFF LAMP. Never carry the torch anywhere that smells of gas.',
+    ],
+  },
+  {
+    id: 'hades', title: 'The gates of Hades', area: 'temple',
+    lead: 'Down the hole behind the altar, spirits bar the way into the land of the dead. They have to be driven out with a ceremony.',
+    rooms: ['ENTRANCE-TO-HADES'],
+    bring: (s) => (flag(s, 'XB') ? ['BOOK', 'CANDLES', 'MATCH'] : ['MATCH', 'BELL', 'BOOK', 'CANDLES']),
+    needs: (s) => flag(s, 'TROLL-DEAD') && seen(s, 'TORCH-ROOM'),
+    done: (s) => flag(s, 'LLD-FLAG'),
+    hints: [
+      'Weapons are useless against spirits. It takes three proverbial objects from the temple, and a flame.',
+      'The order is the proverbial one: bell, then book... but the candles must be lit in between. Do not dawdle.',
+      'RING BELL, LIGHT MATCH, LIGHT CANDLES WITH MATCH, READ BOOK.',
+    ],
+  },
+  {
+    id: 'skull', title: 'The land of the dead', area: 'temple',
+    lead: 'The spirits are gone, and the gate to the land of the dead is open.',
+    rooms: ['LAND-OF-LIVING-DEAD'],
+    needs: (s) => flag(s, 'LLD-FLAG'),
+    done: (s) => taken(s, 'SKULL'),
+    hints: ['One of the dead left something valuable.', 'TAKE SKULL.'],
+  },
+  {
+    id: 'coffin', title: 'The gold coffin', area: 'temple',
+    lead: 'East of the Temple is an Egyptian tomb with a gold coffin in it.',
+    rooms: ['EGYPT-ROOM'],
+    needs: (s) => seen(s, 'TORCH-ROOM'),
+    done: (s) => taken(s, 'COFFIN') && taken(s, 'SCEPTRE'),
+    hints: [
+      'It is worth looking inside. It is also very heavy.',
+      'OPEN COFFIN, TAKE SCEPTRE, TAKE COFFIN. Drop other things if you cannot lift it. To leave with it, PRAY at the altar.',
+    ],
+  },
+  {
+    id: 'rainbow', title: 'The rainbow', area: 'falls',
+    lead: 'Everybody knows what is at the end of a rainbow. This one, in the canyon east of the house, answers to royal magic.',
+    rooms: ['END-OF-RAINBOW', 'ARAGAIN-FALLS'],
+    bring: () => ['SCEPTRE'],
+    needs: (s) => taken(s, 'SCEPTRE'),
+    done: (s) => flag(s, 'RAINBOW-FLAG') || taken(s, 'POT-OF-GOLD'),
+    hints: [
+      'You need something that belonged to an Egyptian king.',
+      'WAVE SCEPTRE. Never do that while standing on the rainbow itself.',
+    ],
+  },
+  {
+    id: 'pot', title: 'The end of the rainbow', area: 'falls',
+    lead: 'The rainbow has become solid.',
+    rooms: ['END-OF-RAINBOW'],
+    needs: (s) => flag(s, 'POT-SEEN'),
+    ready: (s) => flag(s, 'POT-SEEN'),
+    done: (s) => taken(s, 'POT-OF-GOLD'),
+    hints: ['Look what has appeared.', 'TAKE POT.'],
+  },
+  {
+    id: 'bat', title: 'The bat', area: 'mine',
+    lead: 'The coal mine is guarded by a vampire bat, sitting beside a jade figurine.',
+    rooms: ['BAT-ROOM'],
+    bring: () => ['GARLIC'],
+    needs: (s) => flag(s, 'TROLL-DEAD'),
+    done: (s) => taken(s, 'JADE'),
+    hints: [
+      'Folklore knows how to keep such creatures away.',
+      'As long as you carry the garlic it will not touch you. TAKE JADE.',
+    ],
+  },
+  {
+    id: 'shaft', title: 'The basket in the shaft', area: 'mine',
+    lead: 'There is a machine at the bottom of the mine, past a gap so narrow that you can only squeeze through empty-handed. The basket in the Shaft Room can carry things down for you.',
+    rooms: ['SHAFT-ROOM'],
+    bring: (s) => ['SCREWDRIVER', 'TORCH'].filter((o) => !inBasketOrBelow(s, o)),
+    needs: (s) => taken(s, 'JADE') && taken(s, 'TORCH'),
+    done: (s) => diamondMade(s) || (inBasketOrBelow(s, 'TORCH') && inBasketOrBelow(s, 'SCREWDRIVER')),
+    hints: [
+      'You will want a light down there that is safe to leave behind, and a tool. The torch must not go near the gas anyway.',
+      'PUT TORCH IN BASKET and PUT SCREWDRIVER IN BASKET. Carry on with the lamp. Do not lower the basket yet: you still need coal.',
+    ],
+  },
+  {
+    id: 'gas', title: 'The Gas Room', area: 'mine',
+    lead: 'Below the Smelly Room there is a bracelet to be had, but the air is full of gas.',
+    rooms: ['GAS-ROOM'],
+    needs: (s) => taken(s, 'JADE'),
+    done: (s) => taken(s, 'BRACELET'),
+    hints: [
+      'Your lamp is safe here. Any kind of flame is not.',
+      'TAKE BRACELET.',
+    ],
+  },
+  {
+    id: 'coal', title: 'The coal', area: 'mine',
+    lead: 'The machine at the bottom of the mine needs coal, and this mine still has some, below the ladder.',
+    rooms: ['DEAD-END-5'],
+    needs: (s) => taken(s, 'JADE'),
+    done: (s) => s.locs['COAL'] !== 'DEAD-END-5',
+    hints: ['It is lying around.', 'TAKE COAL. Then carry it back up to the basket in the Shaft Room.'],
+  },
+  {
+    id: 'basket', title: 'Sending the basket down', area: 'mine',
+    lead: 'The coal has to reach the machine at the bottom of the shaft, along with the torch and screwdriver.',
+    rooms: ['SHAFT-ROOM'],
+    bring: (s) => (s.locs['COAL'] === 'RAISED-BASKET' ? [] : ['COAL']),
+    needs: (s) => s.locs['COAL'] !== 'DEAD-END-5',
+    ready: (s) => s.locs['COAL'] !== 'DEAD-END-5',
+    done: (s) => diamondMade(s) || !s.locs['COAL'] || BELOW_SHAFT.includes(roomOf(s, 'COAL') ?? ''),
+    hints: [
+      'The basket goes up and down.',
+      'PUT COAL IN BASKET. When the torch and screwdriver are in it too, LOWER BASKET.',
+    ],
+  },
+  {
+    id: 'machine', title: 'The machine', area: 'mine',
+    lead: 'Everything you need is now at the bottom of the shaft. Get to it through the narrow gap west of the Timber Room, and use the machine.',
+    rooms: ['TIMBER-ROOM', 'LOWER-SHAFT', 'MACHINE-ROOM'],
+    needs: (s) => BELOW_SHAFT.includes(roomOf(s, 'COAL') ?? ''),
+    done: (s) => diamondMade(s),
+    hints: [
+      'The gap only lets you through with nothing at all in your hands, not even a lamp. The machine squeezes things very hard.',
+      'DROP ALL and go WEST. TAKE TORCH, TAKE COAL, TAKE SCREWDRIVER from the basket, and go SOUTH. Coal, squeezed hard enough, becomes something better.',
+      'In the Machine Room: OPEN LID, PUT COAL IN MACHINE, CLOSE LID, TURN SWITCH WITH SCREWDRIVER, OPEN LID.',
+    ],
+  },
+  {
+    id: 'diamond', title: 'Getting the diamond out', area: 'mine',
+    lead: 'The machine has made a diamond. It has to leave the way the coal came in.',
+    rooms: ['MACHINE-ROOM', 'LOWER-SHAFT', 'TIMBER-ROOM'],
+    localOnly: true,
+    ready: (s) => BELOW_SHAFT.includes(roomOf(s, 'DIAMOND') ?? ''),
+    done: (s) => diamondMade(s) && !BELOW_SHAFT.includes(roomOf(s, 'DIAMOND') ?? ''),
+    hints: [
+      'You cannot carry anything through the gap, but the basket can go back up.',
+      'TAKE DIAMOND, go NORTH, PUT DIAMOND IN BASKET, PUT TORCH IN BASKET, DROP ALL, and go EAST.',
+      'Pick up your lamp and the rest in the Timber Room, walk back to the Shaft Room, and RAISE BASKET. Then TAKE DIAMOND and TAKE TORCH.',
+    ],
+  },
+  {
+    id: 'raise', title: 'Collecting the diamond', area: 'mine',
+    lead: 'The diamond is in the basket, waiting to be hauled up from the Shaft Room.',
+    rooms: ['SHAFT-ROOM'],
+    needs: (s) => s.locs['DIAMOND'] === 'RAISED-BASKET',
+    ready: (s) => s.locs['DIAMOND'] === 'RAISED-BASKET',
+    done: (s) => s.locs['DIAMOND'] !== 'RAISED-BASKET',
+    hints: ['Bring it up.', 'RAISE BASKET, TAKE DIAMOND, TAKE TORCH.'],
+  },
+  {
+    id: 'boat', title: 'The pile of plastic', area: 'river',
+    lead: 'The pile of plastic at the Dam Base is a boat, and it can take you down the Frigid River to the last treasures.',
+    rooms: ['DAM-BASE'],
+    bring: (s) => ['PUMP', ...['INFLATABLE-BOAT', 'INFLATED-BOAT'].filter((o) => roomOf(s, o) && roomOf(s, o) !== 'DAM-BASE')],
+    needs: (s) => flag(s, 'RAINBOW-FLAG'),
+    done: (s) => seen(s, 'SANDY-BEACH', 'SHORE') && !(roomOf(s, 'BUOY') ?? '').startsWith('RIVER'),
+    hints: [
+      'It needs air, and your lungs are not up to the job. Remember that plastic is easily punctured.',
+      'INFLATE BOAT WITH PUMP. Drop anything sharp (sword, knife, axe, sceptre). Then ENTER BOAT and LAUNCH.',
+    ],
+  },
+  {
+    id: 'river', title: 'The Frigid River', area: 'river',
+    lead: 'The current is carrying you towards a waterfall. There is something worth catching on the way.',
+    rooms: ['RIVER-1', 'RIVER-2', 'RIVER-3', 'RIVER-4', 'RIVER-5'],
+    localOnly: true,
+    done: (s) => !s.here.startsWith('RIVER'),
+    hints: [
+      'Watch for something red in the water, and be ready to land on the east bank straight afterwards.',
+      'WAIT until you see the buoy. Then TAKE BUOY and go EAST at once to land.',
+    ],
+  },
+  {
+    id: 'stranded', title: 'The way back', area: 'river',
+    lead: 'This bank is cut off from home until you can walk across the rainbow at Aragain Falls.',
+    rooms: ['ARAGAIN-FALLS', 'SANDY-BEACH', 'SANDY-CAVE', 'SHORE'],
+    localOnly: true, optional: true,
+    ready: (s) => !flag(s, 'RAINBOW-FLAG') && !inPlayer(s, 'SCEPTRE'),
+    done: (s) => flag(s, 'RAINBOW-FLAG'),
+    hints: [
+      'Royal magic would do it, but you did not bring any.',
+      'The sceptre from the gold coffin makes the rainbow solid. Without it there is no way home from here: RESTORE an earlier save, and WAVE SCEPTRE at the rainbow before taking the boat.',
+    ],
+  },
+  {
+    id: 'cliffs', title: 'A dead end by the river', area: 'river',
+    lead: 'There is no way off this narrow beach on foot.',
+    rooms: ['WHITE-CLIFFS-NORTH', 'WHITE-CLIFFS-SOUTH'],
+    localOnly: true,
+    done: () => false,
+    hints: ['Get back on the water.', 'ENTER BOAT, LAUNCH, and carry on down the river.'],
+  },
+  {
+    id: 'buoy', title: 'The buoy', area: 'river',
+    lead: 'The buoy you pulled out of the river feels as if there is something inside.',
+    rooms: ['SANDY-BEACH', 'SANDY-CAVE', 'SHORE', 'ARAGAIN-FALLS'],
+    localOnly: true,
+    ready: (s) => inPlayer(s, 'BUOY') || roomOf(s, 'BUOY') === s.here,
+    done: (s) => taken(s, 'EMERALD'),
+    hints: ['Have a look.', 'OPEN BUOY, then TAKE EMERALD.'],
+  },
+  {
+    id: 'sand', title: 'The sandy cave', area: 'river',
+    lead: 'There is a cave full of sand northeast of the beach, and something is buried in it.',
+    rooms: ['SANDY-CAVE'],
+    bring: () => ['SHOVEL'],
+    needs: (s) => seen(s, 'SANDY-BEACH'),
+    done: (s) => taken(s, 'SCARAB'),
+    hints: [
+      'Be persistent, but know when to stop.',
+      'DIG SAND WITH SHOVEL four times in all, then TAKE SCARAB. A fifth dig would bury you.',
+    ],
+  },
+  {
+    id: 'grating', title: 'The grating', area: 'maze',
+    lead: 'The pile of leaves in the clearing hides a grating. It is another way out of the maze, but it only unlocks from below.',
+    rooms: ['GRATING-ROOM', 'GRATING-CLEARING'],
+    localOnly: true, optional: true,
+    done: (s) => flag(s, 'GRUNLOCK'),
+    hints: [
+      'You do not need it to finish the game. The key is with the skeleton in the maze.',
+      'From below, in the Grating Room: UNLOCK GRATE WITH KEY, OPEN GRATE, and go UP.',
+    ],
+  },
+  {
+    id: 'mirror', title: 'The mirror', area: 'temple',
+    lead: 'This mirror is a passage. There is an identical room in another part of the dungeon.',
     rooms: ['MIRROR-ROOM-1', 'MIRROR-ROOM-2'],
-    // Solved once the player has been on both sides of it.
+    localOnly: true, optional: true,
     done: (s) => seen(s, 'COLD-PASSAGE', 'TWISTING-PASSAGE', 'SMALL-CAVE')
       && seen(s, 'NARROW-PASSAGE', 'WINDING-PASSAGE', 'TINY-CAVE'),
     hints: [
-      'It is more than a reflection. Do not break it.',
-      'Looking is not enough. Try getting in touch with it.',
-      'RUB MIRROR. It carries you to an identical room in another part of the dungeon, and back again. One side is near Hades, the other near the coal mine.',
+      'Do not break it. Try getting in touch with it.',
+      'RUB MIRROR. One side is near Hades, the other near the coal mine.',
     ],
   },
   {
-    id: 'dome', title: 'The dome',
-    rooms: ['DOME-ROOM'],
-    done: (s) => !!s.gflags['DOME-FLAG'] || seen(s, 'TORCH-ROOM'),
-    hints: [
-      'It is a long way down, and that railing looks sturdy.',
-      'You need something to climb down. There was some in the house, up where the lamp was needed.',
-      'Fetch the rope from the Attic. Here, TIE ROPE TO RAILING, then go DOWN. You cannot climb back up, but there are other ways out.',
-    ],
+    id: 'map', title: 'The final secret', area: 'end',
+    lead: 'All the treasures are home, and a voice told you to look at them for the final secret.',
+    rooms: ['LIVING-ROOM'],
+    needs: (s) => flag(s, 'MAP-GIVEN'),
+    ready: (s) => flag(s, 'MAP-GIVEN'),
+    done: (s) => inPlayer(s, 'MAP') || s.won,
+    hints: ['Something new is in the trophy case.', 'TAKE MAP and READ MAP.'],
   },
   {
-    id: 'torch', title: 'The torch',
-    rooms: ['TORCH-ROOM'],
-    done: (s) => taken(s, 'TORCH'),
-    hints: [
-      'Light and treasure need not be different things.',
-      'That torch never burns out, so it can save your lamp battery.',
-      'TAKE TORCH, then TURN OFF LAMP. Just never carry the torch anywhere that smells of gas.',
-    ],
-  },
-  {
-    id: 'temple', title: 'The coffin, and leaving the temple',
-    rooms: ['EGYPT-ROOM', 'NORTH-TEMPLE', 'SOUTH-TEMPLE'],
-    done: (s) => !!s.scoredCase['COFFIN'],
-    hints: [
-      'The gold coffin east of the temple is worth having, but it will not fit down the hole by the altar. Consider what people do in temples.',
-      'Read the inscription in the Temple. It suggests a way out for the devout.',
-      'In the Egyptian Room, OPEN COFFIN, TAKE SCEPTRE, TAKE COFFIN (drop other things if it is too heavy). At the Altar, PRAY: you will be carried to the forest with everything you hold.',
-    ],
-  },
-  {
-    id: 'hades', title: 'The gates of Hades',
-    rooms: ['ENTRANCE-TO-HADES', 'LAND-OF-LIVING-DEAD'],
-    done: (s) => taken(s, 'SKULL'),
-    hints: [
-      'Weapons are useless against spirits. This calls for a ceremony.',
-      'The proverbial three objects are all in the temple and at its altar. You will also need a flame: look in the Dam Lobby.',
-      'Bring the bell, the candles, the book and the matches. The order is the proverbial one: bell, then candles, then book. Do not dawdle between them.',
-      'RING BELL, LIGHT MATCH, LIGHT CANDLES WITH MATCH, READ BOOK. Then go SOUTH and TAKE SKULL.',
-    ],
-  },
-  {
-    id: 'rainbow', title: 'The rainbow',
-    rooms: ['END-OF-RAINBOW', 'ARAGAIN-FALLS', 'CANYON-VIEW', 'CANYON-BOTTOM'],
-    ready: (s) => seen(s, 'END-OF-RAINBOW', 'ARAGAIN-FALLS'),
-    done: (s) => taken(s, 'POT-OF-GOLD'),
-    hints: [
-      'Everybody knows what is supposed to be at the end of a rainbow.',
-      'It takes a touch of royal magic. Something from an Egyptian burial would do.',
-      'At End of Rainbow (from Canyon View go down twice, then north), WAVE SCEPTRE, then TAKE POT. The sceptre is inside the gold coffin. The rainbow can now be walked across, but never wave the sceptre while standing on it.',
-    ],
-  },
-  {
-    id: 'bat', title: 'The bat',
-    rooms: ['SQUEEKY-ROOM', 'BAT-ROOM', 'MINE-ENTRANCE'],
-    ready: (s) => seen(s, 'SQUEEKY-ROOM', 'BAT-ROOM'),
-    done: (s) => taken(s, 'JADE'),
-    hints: [
-      'That squeaking has fangs. Folklore knows how to keep such creatures away.',
-      'What do vampires hate? There was some in the kitchen.',
-      'Carry the garlic (in the brown sack on the kitchen table) when you enter the Bat Room. Then TAKE JADE.',
-    ],
-  },
-  {
-    id: 'gas', title: 'The bad smell',
-    rooms: ['SMELLY-ROOM', 'GAS-ROOM'],
-    done: (s) => taken(s, 'BRACELET'),
-    hints: [
-      'Trust your nose. That smell and an open flame do not mix.',
-      'Your lamp is electric, so it is safe. A torch, candles or a match are not.',
-      'Leave the torch behind (the basket in the Shaft Room is a good place), light the lamp, go DOWN from the Smelly Room and TAKE BRACELET.',
-    ],
-  },
-  {
-    id: 'coal-mine', title: 'The coal mine',
-    rooms: ['MINE-1', 'MINE-2', 'MINE-3', 'MINE-4', 'LADDER-TOP', 'LADDER-BOTTOM', 'DEAD-END-5'],
-    done: (s) => s.locs['COAL'] !== 'DEAD-END-5',
-    hints: [
-      'It is another maze, but a small one. Drop something to mark your way.',
-      'The way on is down, and it leads to a ladder. What does one find in a coal mine?',
-      'From the Gas Room: EAST, NORTHEAST, SOUTHEAST, SOUTHWEST, DOWN, DOWN, SOUTH. Then TAKE COAL.',
-    ],
-  },
-  {
-    id: 'diamond', title: 'The shaft and the machine',
-    rooms: ['SHAFT-ROOM', 'TIMBER-ROOM', 'LOWER-SHAFT', 'MACHINE-ROOM'],
-    done: (s) => taken(s, 'DIAMOND'),
-    hints: [
-      'You can squeeze through the narrow passage at the bottom only if you carry nothing at all, not even a light. Yet things can reach the other side another way.',
-      'The basket in the Shaft Room goes to the bottom of the shaft. Send down a light that never burns out, and whatever the machine there needs.',
-      'The machine squeezes things very hard. Coal, squeezed hard enough, becomes something better. Its switch needs a screwdriver, from the Maintenance Room by the dam.',
-      'In the Shaft Room, PUT TORCH, COAL and SCREWDRIVER IN BASKET one at a time, then LOWER BASKET. Walk down with the lamp to the Timber Room, drop everything and go WEST. Take the three things from the basket, go SOUTH, OPEN LID, PUT COAL IN MACHINE, CLOSE LID, TURN SWITCH WITH SCREWDRIVER, OPEN LID, TAKE DIAMOND. Send the diamond and torch back up in the basket.',
-    ],
-  },
-  {
-    id: 'boat', title: 'The pile of plastic',
-    rooms: ['DAM-BASE'],
-    done: (s) => seen(s, 'RIVER-1'),
-    hints: [
-      'It would be more use with some air in it. Your lungs are not up to the job.',
-      'There is a hand pump on the far side of the reservoir. And remember that plastic is easily punctured.',
-      'With the pump from Reservoir North: INFLATE BOAT WITH PUMP. Leave behind anything sharp (sword, knife, axe, sceptre). Then ENTER BOAT and LAUNCH.',
-    ],
-  },
-  {
-    id: 'river', title: 'The Frigid River',
-    rooms: ['RIVER-1', 'RIVER-2', 'RIVER-3', 'RIVER-4', 'RIVER-5'],
-    done: (s) => taken(s, 'EMERALD'),
-    hints: [
-      'The current does the work, but you do not want to find out where it ends. Watch the water as well as the banks.',
-      'Something red is floating downstream. Grab it as you pass, then get ashore on the east side.',
-      'WAIT until you see the buoy, then TAKE BUOY and go EAST to land at once. On the beach, OPEN BUOY and TAKE EMERALD.',
-    ],
-  },
-  {
-    id: 'sand', title: 'The sandy cave',
-    rooms: ['SANDY-BEACH', 'SANDY-CAVE'],
-    done: (s) => taken(s, 'SCARAB'),
-    hints: [
-      'A shovel, and a cave full of sand. Somebody is making a suggestion.',
-      'Be persistent, but know when to stop.',
-      'TAKE SHOVEL on the beach, go NORTHEAST, and DIG SAND WITH SHOVEL four times. Then TAKE SCARAB. A fifth dig would bury you.',
-    ],
-  },
-  {
-    id: 'explore', title: 'What to do next',
-    rooms: [],
-    ready: (s) => seen(s, 'KITCHEN'),
-    done: (s) => !!s.gflags['MAP-GIVEN'],
-    hints: [
-      'The trophy case in the Living Room is meant to be full. There are nineteen treasures.',
-      'Places worth reaching: the forest, the gallery, the thief\'s hideaway, the dam and reservoir, the temple and Hades, the coal mine, the river, and the end of the rainbow.',
-      'Treasures you should have in the case: egg, canary, bauble, painting, coins, chalice, platinum bar, trunk, trident, torch, coffin, sceptre, skull, pot of gold, jade, bracelet, diamond, emerald and scarab. If one has vanished, the thief has it. Only a perfect score of 350 opens the way to the ending.',
-    ],
-  },
-  {
-    id: 'barrow', title: 'The final secret',
-    rooms: ['LIVING-ROOM', 'WEST-OF-HOUSE', 'STONE-BARROW'],
-    ready: (s) => !!s.gflags['MAP-GIVEN'],
+    id: 'barrow', title: 'The stone barrow', area: 'end',
+    lead: 'The map shows a path from the front of the house to a stone barrow, where your journey ends.',
+    rooms: ['STONE-BARROW'],
+    needs: (s) => flag(s, 'MAP-GIVEN'),
     done: (s) => s.won,
-    hints: [
-      'A voice told you where to look. Do as it says.',
-      'Something new is in the trophy case. Read it, then go back to where your adventure began.',
-      'TAKE MAP. From West of House go SOUTHWEST to the stone barrow, then WEST.',
-    ],
+    hints: ['The door is open.', 'Go WEST.'],
   },
 ];
+
+const TREASURES = ['EGG', 'CANARY', 'BAUBLE', 'PAINTING', 'BAG-OF-COINS', 'CHALICE', 'BAR', 'TRUNK',
+  'TRIDENT', 'TORCH', 'SKULL', 'COFFIN', 'SCEPTRE', 'POT-OF-GOLD', 'JADE', 'BRACELET', 'DIAMOND',
+  'EMERALD', 'SCARAB'];
+
+/** Treasures that still have a job to do before they retire to the case. */
+function stillNeeded(s: WorldState, o: string): boolean {
+  switch (o) {
+    case 'EGG': return !eggOpen(s);
+    case 'CANARY': return !flag(s, 'SING-SONG');
+    case 'TORCH': return !taken(s, 'DIAMOND');
+    case 'SCEPTRE': return !flag(s, 'RAINBOW-FLAG');
+    default: return false;
+  }
+}
+
+function cargo(s: WorldState): string[] {
+  return TREASURES.filter((o) => inPlayer(s, o) && !cased(s, o) && !stillNeeded(s, o));
+}
+
+export const ZORK1_HINTS: HintBook = {
+  topics: TOPICS,
+  cargo: {
+    home: 'LIVING-ROOM',
+    title: 'Taking your treasure home',
+    areas: {
+      PAINTING: 'cellar', 'BAG-OF-COINS': 'maze', CHALICE: 'maze', EGG: 'maze', CANARY: 'forest',
+      BAUBLE: 'forest', BAR: 'dam', TRUNK: 'dam', TRIDENT: 'dam', TORCH: 'mine', SKULL: 'temple',
+      COFFIN: 'temple', SCEPTRE: 'falls', 'POT-OF-GOLD': 'falls', JADE: 'mine', BRACELET: 'mine',
+      DIAMOND: 'mine', EMERALD: 'river', SCARAB: 'river',
+    },
+    carrying: cargo,
+    strays: (s) => TREASURES.filter((o) => (taken(s, o) || o === 'BAUBLE' || o === 'EMERALD')
+      && !cased(s, o) && !inPlayer(s, o) && DATA.objects[o] !== undefined && !fset$(s, o, 'INVISIBLE')),
+  },
+  avoid: (s, room) =>
+    (room === 'TREASURE-ROOM' && !flag(s, 'THIEF-DEAD'))
+    || (room === 'BAT-ROOM' && !inPlayer(s, 'GARLIC') && !IN_MINE.includes(s.here))
+    || room.startsWith('WHITE-CLIFFS'),
+  deadly: (s, room) => room === 'GAS-ROOM'
+    && inventory(s).some((o) => fset$(s, o, 'FLAMEBIT') && fset$(s, o, 'ONBIT')),
+  roomNote: (s, room) => (room === 'BAT-ROOM' && !inPlayer(s, 'GARLIC')
+    ? 'Without garlic the bat may snatch you up and drop you somewhere else. Just set off again from there.' : null),
+  shortcuts: [
+    {
+      from: 'EAST-OF-HOUSE', to: 'KITCHEN',
+      via: (s) => (fset$(s, 'KITCHEN-WINDOW', 'OPENBIT') ? null : ['open window', 'west']),
+    },
+    {
+      from: 'KITCHEN', to: 'EAST-OF-HOUSE',
+      via: (s) => (fset$(s, 'KITCHEN-WINDOW', 'OPENBIT') ? null : ['open window', 'east']),
+    },
+    {
+      from: 'LIVING-ROOM', to: 'CELLAR',
+      via: (s) => [
+        ...(flag(s, 'RUG-MOVED') ? [] : ['move rug']),
+        ...(fset$(s, 'TRAP-DOOR', 'OPENBIT') ? [] : ['open trap door']),
+        'down',
+      ],
+    },
+    { from: 'STUDIO', to: 'KITCHEN', cost: 3, via: (s) => (inventory(s).length <= 2 ? ['up'] : null) },
+    {
+      from: 'STUDIO', to: 'KITCHEN', cost: 40,
+      via: (s) => (inventory(s).length > 2 && inPlayer(s, 'LAMP') ? ['drop all', 'take lamp', 'up'] : null),
+      note: 'The chimney in the Studio is only wide enough for you, the lamp and one other thing: take a treasure with you too, and come back for the rest.',
+    },
+    { from: 'MIRROR-ROOM-1', to: 'MIRROR-ROOM-2', via: (s) => (flag(s, 'MIRROR-MUNG') ? null : ['rub mirror']) },
+    { from: 'MIRROR-ROOM-2', to: 'MIRROR-ROOM-1', via: (s) => (flag(s, 'MIRROR-MUNG') ? null : ['rub mirror']) },
+    { from: 'SOUTH-TEMPLE', to: 'FOREST-1', cost: 3, via: () => ['pray'] },
+    { from: 'GRATING-ROOM', to: 'GRATING-CLEARING', cost: 3, via: (s) => {
+      if (fset$(s, 'GRATE', 'OPENBIT')) return null;
+      if (flag(s, 'GRUNLOCK')) return ['open grate', 'up'];
+      return inPlayer(s, 'KEYS') ? ['unlock grate with key', 'open grate', 'up'] : null;
+    } },
+    { from: 'GRATING-CLEARING', to: 'GRATING-ROOM', via: (s) =>
+      (flag(s, 'GRUNLOCK') && fset$(s, 'GRATE', 'OPENBIT') ? ['down'] : null) },
+    { from: 'LOWER-SHAFT', to: 'TIMBER-ROOM', cost: 20, via: (s) => (inventory(s).length ? ['drop all', 'east'] : null),
+      note: 'Put anything valuable in the basket before you drop the rest.' },
+  ],
+  fallback: [
+    'There are nineteen treasures, and they all belong in the trophy case in the Living Room. If one has vanished, the thief probably has it.',
+    'Places worth reaching: the forest, the gallery, the thief\'s hideaway, the dam and reservoir, the temple and Hades, the coal mine, the river, and the end of the rainbow.',
+    'The full list: egg, canary, bauble, painting, coins, chalice, platinum bar, trunk, trident, torch, coffin, sceptre, skull, pot of gold, jade, bracelet, diamond, emerald and scarab. Only a perfect score of 350 opens the way to the ending.',
+  ],
+};

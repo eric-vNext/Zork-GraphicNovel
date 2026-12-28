@@ -464,13 +464,14 @@ export function perform(ctx: Ctx): void {
     // V-DISEMBARK (gverbs.zil): getting out is only possible on solid ground.
     case 'exit': {
       const riding = playerVehicle(s);
-      if (riding && riding !== 'INFLATED-BOAT' && (!d || d === riding)) {
+      if (riding && (!d || d === riding)) {
         if (!roomFlag(s, s.here, 'RLANDBIT')) {
           out.tell('You realize that getting out here would be fatal.');
           return;
         }
         out.tell('You are on your own feet again.');
-        moveObj(s, PLAYER, null);
+        if (riding === 'INFLATED-BOAT') s.gflags['IN-BOAT'] = false;
+        else moveObj(s, PLAYER, null);
         return;
       }
       goTo(ctx, 'OUT');
