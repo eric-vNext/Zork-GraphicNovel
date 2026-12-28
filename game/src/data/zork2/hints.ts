@@ -80,6 +80,7 @@ const TOPICS: HintTopic[] = [
     lead: 'There is a pearl necklace just beyond the riddle door.',
     rooms: ['PEARL-ROOM'],
     needs: (s) => fset$(s, 'RIDDLE-DOOR', 'OPENBIT'),
+    after: ['riddle'],
     done: (s) => taken(s, 'PEARL'),
     hints: [
       'It is a treasure.',
@@ -92,6 +93,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['WELL-BOTTOM'],
     bring: (s) => (s.locs['WATER'] === 'BUCKET' ? [] : ['TEAPOT']),
     needs: (s) => fset$(s, 'RIDDLE-DOOR', 'OPENBIT'),
+    after: ['riddle'],
     done: (s) => seen(s, 'WELL-TOP'),
     hints: [
       'This is a well. The bucket goes up and down, but it needs a reason.',
@@ -104,6 +106,7 @@ const TOPICS: HintTopic[] = [
     lead: 'East of the top of the well is a tea party with some very odd cakes. One of them leads to a hidden treasure: some rare candy.',
     rooms: ['TEA-ROOM', 'POSTS-ROOM', 'POOL-ROOM'],
     needs: (s) => seen(s, 'WELL-TOP'),
+    after: ['well'],
     done: (s) => taken(s, 'CANDY') && s.here !== 'POSTS-ROOM' && s.here !== 'POOL-ROOM',
     hints: [
       'A certain young lady called Alice had an experience like this. The cakes do not all do the same thing, and some are fatal.',
@@ -117,6 +120,7 @@ const TOPICS: HintTopic[] = [
     lead: 'The Carousel Room can be stopped from a machine room east of the Low Room, but the machinery is deadly to touch. Deadly to you, that is.',
     rooms: ['MAGNET-ROOM', 'MACHINE-ROOM'],
     needs: (s) => seen(s, 'WELL-TOP'),
+    after: ['well'],
     done: (s) => flag(s, 'CAROUSEL-FLIP-FLAG'),
     hints: [
       'The robot in the Low Room takes orders: speak to him by name, with a comma.',
@@ -129,6 +133,7 @@ const TOPICS: HintTopic[] = [
     lead: 'South of the Machine Room there is a red crystal sphere, one of three you need. It is a trap, so bring the robot.',
     rooms: ['CAGE-ROOM', 'IN-CAGE'],
     needs: (s) => seen(s, 'WELL-TOP'),
+    after: ['well'],
     done: (s) => taken(s, 'PALANTIR-1'),
     hints: [
       'It looks too easy, and it is. Do not come here alone.',
@@ -154,6 +159,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['CAROUSEL-ROOM'],
     needs: (s) => flag(s, 'CAROUSEL-FLIP-FLAG'),
     ready: (s) => flag(s, 'CAROUSEL-FLIP-FLAG'),
+    after: ['robot'],
     done: (s) => taken(s, 'VIOLIN'),
     hints: [
       'There is a dented steel box here now.',
@@ -204,6 +210,7 @@ const TOPICS: HintTopic[] = [
     lead: 'North of the Dragon Room, the dragon was keeping a prisoner. She will reward you for rescuing her.',
     rooms: ['DRAGON-LAIR'],
     needs: (s) => flag(s, 'ICE-MELTED'),
+    after: ['dragon'],
     done: (s) => flag(s, 'PRINCESS-AWAKE'),
     hints: [
       'She is in a trance. Wake her gently.',
@@ -215,6 +222,7 @@ const TOPICS: HintTopic[] = [
     lead: 'The dragon kept his treasure in a chest in his lair.',
     rooms: ['DRAGON-LAIR'],
     needs: (s) => flag(s, 'ICE-MELTED'),
+    after: ['dragon'],
     done: (s) => taken(s, 'STATUETTE'),
     hints: [
       'Dragons are known for collecting things.',
@@ -228,6 +236,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['GAZEBO-ROOM', 'GARDEN-NORTH'],
     needs: (s) => flag(s, 'PRINCESS-AWAKE'),
     ready: (s) => flag(s, 'PRINCESS-AWAKE'),
+    after: ['princess'],
     done: (s) => taken(s, 'GOLD-KEY'),
     hints: [
       'All you have to do is be patient.',
@@ -239,6 +248,7 @@ const TOPICS: HintTopic[] = [
     lead: 'West of the Dragon Room is the Bank of Zork, and there is a valuable portrait in the Chairman\'s Office, south of the Depository.',
     rooms: ['OFFICE'],
     needs: (s) => flag(s, 'ICE-MELTED'),
+    after: ['dragon'],
     done: (s) => taken(s, 'PORTRAIT'),
     hints: [
       'He will not miss it.',
@@ -250,6 +260,7 @@ const TOPICS: HintTopic[] = [
     lead: 'The bank\'s vault is full of money, but it has no door. The shimmering curtain in the Depository is the way in.',
     rooms: ['OFFICE', 'DEPOSITORY', 'SMALL-ROOM', 'VAULT'],
     needs: (s) => flag(s, 'ICE-MELTED'),
+    after: ['dragon'],
     done: (s) => taken(s, 'BILLS'),
     hints: [
       'You can walk through the curtain. Where it takes you depends on how you last entered the Depository.',
@@ -274,6 +285,7 @@ const TOPICS: HintTopic[] = [
     lead: 'The melted ice has opened a passage west of the Ice Room.',
     rooms: ['LAVA-ROOM'],
     needs: (s) => flag(s, 'ICE-MELTED'),
+    after: ['dragon'],
     done: (s) => taken(s, 'RUBY'),
     hints: [
       'Something here gleams red, and it is not lava.',
@@ -286,6 +298,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['VOLCANO-BOTTOM'],
     bring: (s) => ['MATCH', ...['NEWSPAPER', ...(taken(s, 'CROWN') ? [] : ['BRICK', 'FUSE'])].filter((o) => !IN_PLACE.includes(s.locs[o] ?? ''))],
     needs: (s) => flag(s, 'ICE-MELTED'),
+    after: ['dragon'],
     done: (s) => (taken(s, 'COIN') && taken(s, 'STAMP') && taken(s, 'CROWN')) || !!s.locs['DEAD-BALLOON'],
     hints: [
       'Hot air rises. Burn something in the receptacle: old news would do. For the ledges above, bring the brick and the black string too.',
@@ -334,6 +347,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['GUARDIAN-ROOM'],
     bring: (s) => (flag(s, 'GUARDIAN-FED') ? ['GOLD-KEY'] : ['CANDY', 'GOLD-KEY']),
     needs: (s) => taken(s, 'CANDY') && taken(s, 'GOLD-KEY'),
+    after: ['cakes', 'gold-key'],
     done: (s) => seen(s, 'WIZARDS-WORKSHOP'),
     hints: [
       'You cannot beat it, but it does have an appetite.',
@@ -347,6 +361,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['AQUARIUM-ROOM'],
     bring: (s) => (flag(s, 'AQUARIUM-BROKEN') ? [] : ['SWORD']),
     needs: (s) => seen(s, 'WIZARDS-WORKSHOP'),
+    after: ['lizard'],
     done: (s) => taken(s, 'PALANTIR-3'),
     hints: [
       'Do not go in for a swim. The occupant should come out instead.',
@@ -360,6 +375,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['WORKBENCH-ROOM'],
     bring: (s) => ['PALANTIR-1', 'PALANTIR-2', 'PALANTIR-3'].filter((o) => !(s.locs[o] ?? '').startsWith('STAND-')),
     needs: (s) => seen(s, 'WIZARDS-WORKSHOP'),
+    after: ['lizard', 'aquarium'],
     done: (s) => taken(s, 'PALANTIR-4'),
     hints: [
       'You may have seen things of about the right shape.',
@@ -373,6 +389,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['PENTAGRAM-ROOM'],
     bring: () => ['PALANTIR-4'],
     needs: (s) => taken(s, 'PALANTIR-4'),
+    after: ['stands'],
     done: demonFreed,
     hints: [
       'Something has to go in the middle of the pentagram.',
@@ -386,6 +403,7 @@ const TOPICS: HintTopic[] = [
     bring: nextFee,
     needs: (s) => !!s.locs['GENIE'],
     ready: (s) => !!s.locs['GENIE'],
+    after: ['pentagram'],
     done: (s) => flag(s, 'GENIE-READY') || taken(s, 'WAND'),
     hints: [
       'This is what your treasures were for.',
@@ -398,6 +416,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['PENTAGRAM-ROOM'],
     needs: (s) => flag(s, 'GENIE-READY'),
     ready: (s) => flag(s, 'GENIE-READY'),
+    after: ['demon-fee'],
     done: (s) => taken(s, 'WAND'),
     hints: [
       'You get one service, so choose what you could use again and again.',
@@ -411,6 +430,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['MENHIR-ROOM', 'KENNEL'],
     bring: (s) => (flag(s, 'MENHIR-POSITION') ? [] : ['WAND']),
     needs: (s) => taken(s, 'WAND'),
+    after: ['demon-wish'],
     done: (s) => taken(s, 'COLLAR'),
     hints: [
       'It weighs tons, and it has a letter on it. You know someone who is fond of that letter.',
@@ -423,6 +443,7 @@ const TOPICS: HintTopic[] = [
     lead: 'Below the stairway south of the menhir are the oddly-angled rooms. They hide the way down to the crypt.',
     rooms: ['DIAMOND-5', ...DIAMOND.filter((r) => r !== 'DIAMOND-5')],
     needs: (s) => taken(s, 'COLLAR'),
+    after: ['menhir'],
     done: (s) => flag(s, 'DIAMOND-SOLVE'),
     hints: [
       'These rooms are laid out in a shape that Babe Flathead would have recognised. His club is lying around somewhere.',
@@ -436,6 +457,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['CERBERUS-ROOM'],
     bring: () => ['COLLAR'],
     needs: (s) => flag(s, 'DIAMOND-SOLVE'),
+    after: ['diamond'],
     done: (s) => flag(s, 'CERBERUS-LEASHED'),
     hints: [
       'Three heads or not, it is still a dog.',
@@ -448,6 +470,7 @@ const TOPICS: HintTopic[] = [
     lead: 'The way out of the Wizard\'s realm is hidden in the crypt.',
     rooms: ['CRYPT-ANTEROOM', 'CRYPT-ROOM'],
     needs: (s) => flag(s, 'CERBERUS-LEASHED'),
+    after: ['cerberus'],
     done: (s) => s.won,
     hints: [
       'Not everything is easier to see with a light.',

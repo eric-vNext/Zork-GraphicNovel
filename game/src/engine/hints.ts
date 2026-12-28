@@ -32,6 +32,8 @@ export interface HintTopic {
   bring?: (s: WorldState) => string[];
   /** Can it be attempted yet? Until then it is never offered as a goal. */
   needs?: (s: WorldState) => boolean;
+  /** Topics that have to be solved first: what to do here while it is blocked. */
+  after?: string[];
   /** Is it relevant while standing in one of `rooms`? Defaults to yes. */
   ready?: (s: WorldState) => boolean;
   /** Only ever offered in its own rooms, never as somewhere to go. */
@@ -275,7 +277,27 @@ function toward(s: WorldState, topic: HintTopic): Step | null {
 
 const available = (s: WorldState, t: HintTopic) => !t.done(s) && !t.localOnly && (t.needs?.(s) ?? true);
 
-/** The next thing in the plan that can actually be reached from here. */
+/**
+ * The step that unlocks a blocked topic, following the chain back a little way:
+ * any further and it no longer seems to be about the room the player is in.
+ */
+function unlocking(s: WorldState, book: HintBook, topic: HintTopic, depth = 2): Step | null {
+  if (!depth) return null;
+  for (const id of topic.after ?? []) {
+    const before = book.topics.find((t) => t.id === id);
+    if (!before || before.done(s)) continue;
+    const step = available(s, before) ? toward(s, before) : unlocking(s, book, before, depth - 1);
+    if (step) return step;
+  }
+  return null;
+}
+
+/** How many extra moves fetching something is reckoned to cost. */
+const ERRAND = 10;
+/** Close enough to be worth doing on the way home with treasure. */
+const NEARBY = 4;
+
+/** The nearest thing in the plan that can actually be reached from here. */
 function nextGoal(s: WorldState, book: HintBook): Step | null {
   const cargo = book.cargo;
   const carrying = cargo?.carrying(s) ?? [];
@@ -285,16 +307,18 @@ function nextGoal(s: WorldState, book: HintBook): Step | null {
       `You have treasure to put away safely: the ${list(carrying.map(itemName))}. Take it to ${roomName(cargo.home)}.`,
       cargo.home);
   };
-  const first = (topics: HintTopic[]): Step | null => {
-    for (const topic of topics) {
-      const step = available(s, topic) ? toward(s, topic) : null;
-      if (step) return step;
-    }
-    return null;
-  };
-  // Finish an area before trekking home with what came out of it.
+  // Whatever is closest comes first, so that the advice is about where the
+  // player is; the plan's order only breaks ties. Errands count as further off.
+  const goals = book.topics.flatMap((topic) => {
+    const step = available(s, topic) ? toward(s, topic) : null;
+    if (!step) return [];
+    const distance = (step.route?.commands.length ?? 0) + (step.id.startsWith('go:') ? 0 : ERRAND);
+    return [{ topic, step, distance }];
+  }).sort((x, y) => x.distance - y.distance);
+  // Finish what is nearby, or in the same area, before trekking home.
   const areas = new Set(carrying.map((o) => cargo!.areas[o]));
-  const step = first(book.topics.filter((t) => areas.has(t.area ?? ''))) ?? goHome() ?? first(book.topics);
+  const handy = goals.find((g) => !carrying.length || g.distance <= NEARBY || areas.has(g.topic.area ?? ''));
+  const step = handy?.step ?? goHome() ?? goals[0]?.step;
   if (step) return step;
   for (const obj of cargo?.strays(s) ?? []) {
     const stray = roomOf(s, obj) && !heldByThief(s, obj)
@@ -360,6 +384,12 @@ export function openSteps(s: WorldState): Step[] {
   const useful = usefulHere(s, book);
   // Mention what is lying here once; after that, assume it was left on purpose.
   if (useful && (s.hints?.shown[useful.id] ?? 0) < useful.rungs.length) add(useful);
+  // Standing at a puzzle that cannot be solved yet: say what would unlock it.
+  for (const t of book.topics) {
+    if (t.done(s) || !t.rooms.includes(s.here)) continue;
+    if ((t.needs?.(s) ?? true) && (t.ready?.(s) ?? true)) continue;
+    add(unlocking(s, book, t));
+  }
   add(nextGoal(s, book));
   later.forEach(add);
   for (const t of book.topics) {

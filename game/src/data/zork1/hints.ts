@@ -1,5 +1,5 @@
 // Zork I's hint plan. Topics are in the order a sensible first playthrough
-// tackles them: HINT sends the player to the first one that can be reached.
+// tackles them, but HINT sends the player to the nearest one that can be reached.
 // tests/hints.test.ts checks every room and walks the directions it gives.
 import { seen, taken, type HintBook, type HintTopic } from '../../engine/hints';
 import { DATA, fset$, inPlayer, inventory, roomOf } from '../../engine/world';
@@ -127,6 +127,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['TREASURE-ROOM'],
     bring: (s) => (eggOpen(s) ? ['KNIFE'] : ['KNIFE', 'EGG']),
     needs: (s) => flag(s, 'CYCLOPS-FLAG'),
+    after: ['cyclops'],
     done: (s) => flag(s, 'THIEF-DEAD'),
     hints: [
       'He is good with a blade, but he can be distracted by something valuable. SAVE before you start.',
@@ -140,6 +141,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['TREASURE-ROOM'],
     needs: (s) => flag(s, 'THIEF-DEAD'),
     ready: (s) => flag(s, 'THIEF-DEAD'),
+    after: ['thief'],
     done: (s) => taken(s, 'CHALICE') && roomOf(s, 'EGG') !== 'TREASURE-ROOM',
     hints: [
       'Look at everything on the floor, including anything of yours.',
@@ -167,18 +169,6 @@ const TOPICS: HintTopic[] = [
     ready: (s) => s.locs['BAUBLE'] === s.here,
     done: (s) => taken(s, 'BAUBLE'),
     hints: ['Look at the ground.', 'TAKE BAUBLE.'],
-  },
-  {
-    id: 'loud', title: 'The Loud Room', area: 'dam',
-    lead: 'There is a platinum bar in the Loud Room, east of the Round Room, but the noise makes it impossible to do anything there.',
-    rooms: ['LOUD-ROOM'],
-    needs: (s) => flag(s, 'TROLL-DEAD'),
-    done: (s) => taken(s, 'BAR'),
-    hints: [
-      'Listen to what the room does to your words.',
-      'There is a word for a sound that comes back to you. Try saying it.',
-      'Type ECHO. Then TAKE BAR.',
-    ],
   },
   {
     id: 'flood', title: 'The rising water', area: 'dam',
@@ -209,6 +199,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['DAM-ROOM'],
     bring: () => ['WRENCH'],
     needs: (s) => flag(s, 'GATE-FLAG'),
+    after: ['dam-power'],
     done: damOpened,
     hints: [
       'It takes the right tool, and the green bubble must be glowing. If it is not, the panel has no power: push the yellow button in the Maintenance Room.',
@@ -220,6 +211,7 @@ const TOPICS: HintTopic[] = [
     lead: 'With the gates open you can walk out onto the bed of the reservoir.',
     rooms: ['RESERVOIR'],
     needs: (s) => flag(s, 'LOW-TIDE'),
+    after: ['dam'],
     done: (s) => taken(s, 'TRUNK'),
     hints: ['Low water uncovers things.', 'TAKE TRUNK.'],
   },
@@ -229,6 +221,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['DAM-ROOM', 'RESERVOIR-SOUTH'],
     localOnly: true,
     ready: (s) => damOpened(s) && !flag(s, 'LOW-TIDE'),
+    after: ['dam'],
     done: (s) => flag(s, 'LOW-TIDE'),
     hints: ['Give it a few turns.', 'WAIT until the water has gone, then walk NORTH from Reservoir South.'],
   },
@@ -237,8 +230,21 @@ const TOPICS: HintTopic[] = [
     lead: 'North of the reservoir is a drowned city where a sea god left something behind.',
     rooms: ['ATLANTIS-ROOM'],
     needs: (s) => flag(s, 'TROLL-DEAD') && (flag(s, 'LOW-TIDE') || taken(s, 'TRUNK')),
+    after: ['trunk'],
     done: (s) => taken(s, 'TRIDENT'),
     hints: ['It is his favourite weapon.', 'TAKE TRIDENT.'],
+  },
+  {
+    id: 'loud', title: 'The Loud Room', area: 'dam',
+    lead: 'There is a platinum bar in the Loud Room, east of the Round Room, but the noise makes it impossible to do anything there.',
+    rooms: ['LOUD-ROOM'],
+    needs: (s) => flag(s, 'TROLL-DEAD'),
+    done: (s) => taken(s, 'BAR'),
+    hints: [
+      'Listen to what the room does to your words.',
+      'There is a word for a sound that comes back to you. Try saying it.',
+      'Type ECHO. Then TAKE BAR.',
+    ],
   },
   {
     id: 'dome', title: 'The dome', area: 'temple',
@@ -257,6 +263,7 @@ const TOPICS: HintTopic[] = [
     lead: 'At the bottom of the rope is a torch that never burns out. It is a treasure as well as a light.',
     rooms: ['TORCH-ROOM'],
     needs: (s) => flag(s, 'DOME-FLAG'),
+    after: ['dome'],
     done: (s) => taken(s, 'TORCH'),
     hints: [
       'It can save your lamp battery.',
@@ -269,6 +276,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['ENTRANCE-TO-HADES'],
     bring: (s) => (flag(s, 'XB') ? ['BOOK', 'CANDLES', 'MATCH'] : ['MATCH', 'BELL', 'BOOK', 'CANDLES']),
     needs: (s) => flag(s, 'TROLL-DEAD') && seen(s, 'TORCH-ROOM'),
+    after: ['torch'],
     done: (s) => flag(s, 'LLD-FLAG'),
     hints: [
       'Weapons are useless against spirits. It takes three proverbial objects from the temple, and a flame.',
@@ -281,6 +289,7 @@ const TOPICS: HintTopic[] = [
     lead: 'The spirits are gone, and the gate to the land of the dead is open.',
     rooms: ['LAND-OF-LIVING-DEAD'],
     needs: (s) => flag(s, 'LLD-FLAG'),
+    after: ['hades'],
     done: (s) => taken(s, 'SKULL'),
     hints: ['One of the dead left something valuable.', 'TAKE SKULL.'],
   },
@@ -289,6 +298,7 @@ const TOPICS: HintTopic[] = [
     lead: 'East of the Temple is an Egyptian tomb with a gold coffin in it.',
     rooms: ['EGYPT-ROOM'],
     needs: (s) => seen(s, 'TORCH-ROOM'),
+    after: ['dome'],
     done: (s) => taken(s, 'COFFIN') && taken(s, 'SCEPTRE'),
     hints: [
       'It is worth looking inside. It is also very heavy.',
@@ -301,6 +311,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['END-OF-RAINBOW', 'ARAGAIN-FALLS'],
     bring: () => ['SCEPTRE'],
     needs: (s) => taken(s, 'SCEPTRE'),
+    after: ['coffin'],
     done: (s) => flag(s, 'RAINBOW-FLAG') || taken(s, 'POT-OF-GOLD'),
     hints: [
       'You need something that belonged to an Egyptian king.',
@@ -313,6 +324,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['END-OF-RAINBOW'],
     needs: (s) => flag(s, 'POT-SEEN'),
     ready: (s) => flag(s, 'POT-SEEN'),
+    after: ['rainbow'],
     done: (s) => taken(s, 'POT-OF-GOLD'),
     hints: ['Look what has appeared.', 'TAKE POT.'],
   },
@@ -334,6 +346,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['SHAFT-ROOM'],
     bring: (s) => ['SCREWDRIVER', 'TORCH'].filter((o) => !inBasketOrBelow(s, o)),
     needs: (s) => taken(s, 'JADE') && taken(s, 'TORCH'),
+    after: ['bat', 'torch'],
     done: (s) => diamondMade(s) || (inBasketOrBelow(s, 'TORCH') && inBasketOrBelow(s, 'SCREWDRIVER')),
     hints: [
       'You will want a light down there that is safe to leave behind, and a tool. The torch must not go near the gas anyway.',
@@ -345,6 +358,7 @@ const TOPICS: HintTopic[] = [
     lead: 'Below the Smelly Room there is a bracelet to be had, but the air is full of gas.',
     rooms: ['GAS-ROOM'],
     needs: (s) => taken(s, 'JADE'),
+    after: ['bat'],
     done: (s) => taken(s, 'BRACELET'),
     hints: [
       'Your lamp is safe here. Any kind of flame is not.',
@@ -356,6 +370,7 @@ const TOPICS: HintTopic[] = [
     lead: 'The machine at the bottom of the mine needs coal, and this mine still has some, below the ladder.',
     rooms: ['DEAD-END-5'],
     needs: (s) => taken(s, 'JADE'),
+    after: ['bat'],
     done: (s) => s.locs['COAL'] !== 'DEAD-END-5',
     hints: ['It is lying around.', 'TAKE COAL. Then carry it back up to the basket in the Shaft Room.'],
   },
@@ -366,6 +381,7 @@ const TOPICS: HintTopic[] = [
     bring: (s) => (s.locs['COAL'] === 'RAISED-BASKET' ? [] : ['COAL']),
     needs: (s) => s.locs['COAL'] !== 'DEAD-END-5',
     ready: (s) => s.locs['COAL'] !== 'DEAD-END-5',
+    after: ['coal'],
     done: (s) => diamondMade(s) || !s.locs['COAL'] || BELOW_SHAFT.includes(roomOf(s, 'COAL') ?? ''),
     hints: [
       'The basket goes up and down.',
@@ -377,6 +393,7 @@ const TOPICS: HintTopic[] = [
     lead: 'Everything you need is now at the bottom of the shaft. Get to it through the narrow gap west of the Timber Room, and use the machine.',
     rooms: ['TIMBER-ROOM', 'LOWER-SHAFT', 'MACHINE-ROOM'],
     needs: (s) => BELOW_SHAFT.includes(roomOf(s, 'COAL') ?? ''),
+    after: ['basket'],
     done: (s) => diamondMade(s),
     hints: [
       'The gap only lets you through with nothing at all in your hands, not even a lamp. The machine squeezes things very hard.',
@@ -412,6 +429,7 @@ const TOPICS: HintTopic[] = [
     rooms: ['DAM-BASE'],
     bring: (s) => ['PUMP', ...['INFLATABLE-BOAT', 'INFLATED-BOAT'].filter((o) => roomOf(s, o) && roomOf(s, o) !== 'DAM-BASE')],
     needs: (s) => flag(s, 'RAINBOW-FLAG'),
+    after: ['rainbow'],
     done: (s) => seen(s, 'SANDY-BEACH', 'SHORE') && !(roomOf(s, 'BUOY') ?? '').startsWith('RIVER'),
     hints: [
       'It needs air, and your lungs are not up to the job. Remember that plastic is easily punctured.',

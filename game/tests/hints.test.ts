@@ -71,6 +71,24 @@ describe('HINT', () => {
     expect(txt(g, 'hint'), 'a new room starts from the first rung').toContain('start with: SOUTHEAST');
   });
 
+  it('is about the dam when you are at the dam, whatever else is unfinished', () => {
+    for (const extra of [[], ['BAG-OF-COINS']]) {
+      const g = new Game();
+      g.start();
+      for (const o of ['LAMP', 'SWORD', ...extra]) g.s.locs[o] = 'ADVENTURER';
+      g.s.oflags['LAMP'].ONBIT = true;
+      g.s.oflags['TRAP-DOOR'].OPENBIT = true;
+      g.s.gflags['TROLL-DEAD'] = true;
+      for (const r of ['KITCHEN', 'LIVING-ROOM', 'CELLAR', 'TROLL-ROOM']) g.s.touched[r] = true;
+      for (const [room, way] of [['DAM-ROOM', 'NORTH'], ['RESERVOIR-SOUTH', 'EAST'], ['DAM-BASE', 'NORTH']]) {
+        g.s.here = room;
+        const said = txt(g, 'hint');
+        expect(said, room).toContain('Powering the dam');
+        expect(said, room).toContain(`start with: ${way}`);
+      }
+    }
+  });
+
   it('sends you back for what a puzzle needs', () => {
     const g = new Game();
     g.start();
@@ -170,6 +188,9 @@ describe('the hint books', () => {
       for (const t of hints) {
         expect(t.hints.length, t.id).toBeGreaterThanOrEqual(2);
         expect(t.rooms.filter((r) => !world.rooms[r]), t.id).toEqual([]);
+        // Prerequisites exist and come earlier, so the chain always ends.
+        const earlier = hints.slice(0, hints.indexOf(t)).map((x) => x.id);
+        expect((t.after ?? []).filter((id) => !earlier.includes(id)), t.id).toEqual([]);
       }
     });
 
