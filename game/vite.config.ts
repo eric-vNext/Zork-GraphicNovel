@@ -12,6 +12,9 @@ import react from '@vitejs/plugin-react';
 function sameOriginAssets(): Plugin {
   return {
     name: 'same-origin-assets',
+    // Builds only: the dev server serves real ES modules, which a classic
+    // script cannot import, so rewriting its tags leaves a blank page.
+    apply: 'build',
     enforce: 'post',
     transformIndexHtml(html) {
       return html
