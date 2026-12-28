@@ -391,6 +391,12 @@ body {
   margin: 10px 0 6px;
 }
 .line.system { font-style: italic; color: #b9b2a0; font-size: 15.5px; }
+.line.hint {
+  border-left: 3px solid var(--accent);
+  background: #1d1a12;
+  color: #ffe9b0;
+  padding: 8px 12px;
+}
 .line.death {
   background: #000;
   border: 1px solid #57231e;

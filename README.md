@@ -17,6 +17,8 @@ AI-generated graphic-novel panel, backed by original synthesized ambient music a
   with disambiguation answers offered as tappable chips on mobile
 - 116 original illustrated panels with comic fade/fly-in transitions (Framer Motion)
 - 10 original synthesized region music beds with crossfades + 33 SFX (Howler.js)
+- Progressive hints: `HINT` reads where you are and what you have solved, and gets
+  plainer each time you ask, from a nudge to the exact commands
 - Save/restore (localStorage + JSON export), score/moves/health UI, help panel
 - Proven completable: CI runs a full 350/350-point automated playthrough
 

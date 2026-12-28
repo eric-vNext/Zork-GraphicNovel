@@ -182,6 +182,11 @@ function HelpModal({ onClose }: { onClose: () => void }) {
           the keyboard. When the game asks a clarifying question ("Which nail do you mean...?"),
           answer chips appear above the input.
         </p>
+        <p>
+          Stuck? Type <code>hint</code>. Each time you ask you get a plainer hint about the same
+          puzzle, ending with the solution; <code>different hint</code> moves on to another one.
+          Hints cost no moves and no points.
+        </p>
         <p style={{ fontStyle: 'italic' }}>
           Advice: the house holds tools and a trophy case. It is dark down there — carry light,
           or you will be eaten by a grue. The thief is not your friend. Save often.

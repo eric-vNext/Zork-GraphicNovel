@@ -17,6 +17,9 @@ import zork2World from './zork2/world.gen.json';
 import zork3World from './zork3/world.gen.json';
 import { ZORK1_PRESENTATION } from './zork1/presentation';
 import { ZORK2_PRESENTATION } from './zork2/presentation';
+import { ZORK1_HINTS } from './zork1/hints';
+import { ZORK2_HINTS } from './zork2/hints';
+import type { HintTopic } from '../engine/hints';
 import { ZORK2_DAEMONS } from '../engine/zork2/daemons';
 import { ZORK2_SPECIALS, balloonBurn } from '../engine/zork2/specials';
 
@@ -70,6 +73,8 @@ export interface GameDef {
   /** V-VERSION's banner (gverbs.zil:99) and the release/serial line. */
   version: string;
   presentation: PresentationDef;
+  /** The HINT command's book, in rough playing order. */
+  hints?: HintTopic[];
   /**
    * Handlers for the few shared-library branches whose Zork II / III arms call
    * a routine defined in that game's own actions file. `verbs.ts` looks them up
@@ -139,6 +144,7 @@ export const ZORK1: GameDef = {
     + 'Copyright (c) 1981, 1982, 1983, 1984, 1985, 1986 Infocom, Inc. All rights reserved.\n'
     + 'ZORK is a registered trademark of Infocom, Inc.\nRelease 88 / Serial number 840726',
   presentation: ZORK1_PRESENTATION,
+  hints: ZORK1_HINTS,
   playable: true,
 };
 
@@ -179,6 +185,7 @@ export const ZORK2: GameDef = {
     + 'Copyright (c) 1981, 1982, 1983, 1986 Infocom, Inc. All rights reserved.\n'
     + 'ZORK is a registered trademark of Infocom, Inc.\nRelease 48 / Serial number 840904',
   presentation: ZORK2_PRESENTATION,
+  hints: ZORK2_HINTS,
   daemons: ZORK2_DAEMONS,
   specials: ZORK2_SPECIALS,
   // gverbs.zil:252 — V-BURN diverts to the burner for anything in the receptacle.

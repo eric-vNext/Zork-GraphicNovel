@@ -21,7 +21,7 @@ const ATMOSPHERE: Record<string, 'flicker' | 'fog' | 'shimmer' | 'ember' | 'none
   temple: 'fog', dam: 'shimmer', mine: 'ember', endgame: 'none',
 };
 
-const QUICK_CHIPS = ['look', 'up', 'down', 'inventory', 'take all', 'open', 'examine', 'read', 'wait', 'save'];
+const QUICK_CHIPS = ['look', 'up', 'down', 'inventory', 'take all', 'open', 'examine', 'read', 'wait', 'hint', 'save'];
 
 export function GameScreen({ onHelp }: { onHelp: () => void }) {
   // Pin the app to the visual viewport so the soft keyboard overlays instead of
@@ -486,6 +486,7 @@ function StatusBar({ onHelp }: { onHelp: () => void }) {
             {showInv && (
               <div className="menu-inv">{inv.length ? inv.join(', ') : 'You are empty-handed.'}</div>
             )}
+            <button role="menuitem" onClick={act(() => submit('hint'))}>Hint</button>
             <button role="menuitem" onClick={act(() => openSlots('save'))}>Saves</button>
             <button role="menuitem" onClick={act(() => submit('restart'))}>Restart</button>
             <button role="menuitem" onClick={act(downloadTranscript)}>Transcript</button>

@@ -3,6 +3,7 @@
 // than hand-copied; the puzzles are typed out the way a player would.
 import { describe, it, expect } from 'vitest';
 import { Game } from '../src/engine/engine';
+import { openTopics } from '../src/engine/hints';
 import { selectGame } from '../src/data/games';
 import { DATA, fset$ } from '../src/engine/world';
 
@@ -14,6 +15,7 @@ const DIR_CMD: Record<string, string> = {
 function go(g: Game, cmds: string[]): string {
   let t = '';
   for (const c of cmds) {
+    expect(openTopics(g.s).length, `HINT has something to say in ${g.s.here}`).toBeGreaterThan(0);
     const evs = g.execute(c);
     t += evs.filter((e) => e.type === 'text').map((e: any) => e.text).join('\n') + '\n';
     if (g.s.dead || t.includes('You have died')) {
@@ -379,6 +381,8 @@ describe('Full 400-point playthrough', () => {
     expect(ending).toContain('conquered the Wizard of Frobozz');
     expect(g.s.won).toBe(true);
     expect(score(), 'a perfect score').toBe(400);
+    // Every puzzle solved on the way has retired its hints.
+    expect(openTopics(g.s).map((t) => t.id)).toEqual([]);
     console.log(`Zork II: ${score()}/400 in ${g.s.counters.moves} moves`);
 
     selectGame(1);

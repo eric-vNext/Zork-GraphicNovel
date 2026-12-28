@@ -1,5 +1,7 @@
 // Core world-model types, mirroring the ZIL structures in each game's NdungeonN.zil.
 
+import type { HintProgress } from './hints';
+
 export interface ExitDef {
   to?: string;       // destination room
   msg?: string;      // non-exit with failure message
@@ -100,6 +102,8 @@ export interface WorldState {
     /** `,WAND-ON` — what the wand is currently aimed at. */
     wandOn?: string | null;
   };
+  /** HINT's progress; absent until the player first asks for one. */
+  hints?: HintProgress;
   verbosity: Verbosity;
   dead: boolean;
   won: boolean;
@@ -112,7 +116,7 @@ export interface WorldState {
 
 // Semantic events the presentation layer consumes.
 export type GameEvent =
-  | { type: 'text'; text: string; cls?: 'room-name' | 'system' | 'death' | 'normal' }
+  | { type: 'text'; text: string; cls?: 'room-name' | 'system' | 'death' | 'hint' | 'normal' }
   | { type: 'room'; room: string; dir?: string } // player is now here (panel + music); dir is the
                                                   // compass direction walked, when there was one —
                                                   // lets the panel slide in from that side

@@ -257,7 +257,7 @@ export function loadWeight(s: WorldState): number {
 // ---- event buffer helper ---------------------------------------------------
 export class Out {
   events: GameEvent[] = [];
-  tell(text: string, cls?: 'room-name' | 'system' | 'death' | 'normal'): void {
+  tell(text: string, cls?: 'room-name' | 'system' | 'death' | 'hint' | 'normal'): void {
     this.events.push({ type: 'text', text, cls });
   }
   emit(e: GameEvent): void { this.events.push(e); }

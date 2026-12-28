@@ -10,6 +10,7 @@ import { perform, goTo, enterRoom, roomEndAction } from './verbs';
 import { clocker, DAEMONS, candleTicksRemaining } from './daemons';
 import { fightStrength } from './melee';
 import { jigsUp } from './death';
+import { hintRequest, nextHint } from './hints';
 import { describeRoom, viewRoom } from './describe';
 import { grueRepelled } from './world';
 
@@ -151,6 +152,11 @@ export class Game {
 
     if (!raw) { out.tell('I beg your pardon?'); return out.events; }
 
+    // HINT sits ahead of the parser so that it works in the Loud Room, leaves a
+    // pending "Which do you mean?" unanswered, and does not disturb AGAIN.
+    const wantsHint = hintRequest(raw);
+    if (wantsHint) { this.giveHint(out, wantsHint); return out.events; }
+
     // TEMP DEBUG (added to investigate a user-reported candle-burnout bug;
     // delete this block once that's resolved): reports the candles' total
     // remaining turns of light without costing a turn or touching state.
@@ -286,7 +292,7 @@ export class Game {
         this.scripting = false;
         return out.events;
       case 'help':
-        out.tell('Type commands like: OPEN MAILBOX, GO NORTH (or just N), TAKE LAMP, ATTACK TROLL WITH SWORD, PUT COFFIN IN CASE.\nUseful commands: LOOK (L), EXAMINE (X), INVENTORY (I), WAIT (Z) or WAIT N, AGAIN (G), OOPS <word>, SCORE, DIAGNOSE, SAVE, RESTORE, VERBOSE/BRIEF, SCRIPT/UNSCRIPT.\nLight your lamp before going below. Beware of grues.', 'system');
+        out.tell('Type commands like: OPEN MAILBOX, GO NORTH (or just N), TAKE LAMP, ATTACK TROLL WITH SWORD, PUT COFFIN IN CASE.\nUseful commands: LOOK (L), EXAMINE (X), INVENTORY (I), WAIT (Z) or WAIT N, AGAIN (G), OOPS <word>, SCORE, DIAGNOSE, SAVE, RESTORE, VERBOSE/BRIEF, SCRIPT/UNSCRIPT.\nStuck? Type HINT for a nudge, and again for a plainer one.\nLight your lamp before going below. Beware of grues.', 'system');
         return out.events;
     }
 
@@ -321,6 +327,14 @@ export class Game {
     if (!s.dead && !s.won) this.tick(out, cmd);
     out.emit({ type: 'score', score: s.counters.score, moves: s.counters.moves });
     return out.events;
+  }
+
+  /** Reveal the next rung of the most relevant hint ladder. Costs no turn. */
+  private giveHint(out: Out, which: 'same' | 'other'): void {
+    const hint = nextHint(this.s, which);
+    if (!hint) { out.tell('There are no hints to give you right now.', 'system'); return; }
+    out.tell(`${hint.title} (hint ${hint.rung} of ${hint.of})\n${hint.text}`, 'hint');
+    if (hint.options.length) out.emit({ type: 'ask', question: 'Would you like another hint?', options: hint.options });
   }
 
   /** WAIT <n>: ports V-WAIT — loops the clock up to n times (default 3), stopping
